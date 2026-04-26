@@ -1,4 +1,4 @@
-import {useState, useEffect} from "react";
+import {useEffect, useState} from "react";
 import "../styles/login.css";
 
 /* ── Validation ── */
@@ -95,13 +95,17 @@ export default function Login({onLogin, onGoRegister}) {
                 headers: {"Content-Type": "application/json"},
                 body: JSON.stringify({email: form.email, password: form.password}),
             });
-            const text = await res.text();
+
+            const data = await res.json();  // parse JSON directly
+
             if (res.status === 200) {
-                if (text?.startsWith("ey")) localStorage.setItem("token", text);
+                console.log(data)
+                localStorage.setItem("token", data.accessToken);
+                localStorage.setItem("role", data.mode);       // store role
                 setSuccess(true);
-                setTimeout(() => onLogin(), 900);
+                setTimeout(() => onLogin(data.mode), 900);     // pass role to App.jsx
             } else {
-                setMsg(text || "Invalid credentials.");
+                setMsg(data.message || "Invalid credentials.");
             }
         } catch {
             setMsg("Cannot reach server. Is Spring Boot running on :8080?");

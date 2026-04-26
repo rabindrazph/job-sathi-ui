@@ -1,4 +1,4 @@
-import {useState, useEffect} from "react";
+import {useEffect, useState} from "react";
 import "../styles/register.css";
 import theme from "../styles/theme";
 
@@ -131,7 +131,7 @@ export default function Register({onSuccess, onGoLogin}) {
             const res = await fetch("http://localhost:8080/api/register", {
                 method: "POST",
                 headers: {"Content-Type": "application/json"},
-                body: JSON.stringify({name: form.name, email: form.email, password: form.password}),
+                body: JSON.stringify({firstName: form.name, email: form.email, password: form.password}),
             });
             const text = await res.text();
             if (res.ok) {

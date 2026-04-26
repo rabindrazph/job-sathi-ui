@@ -1,6 +1,8 @@
-import {useState, useRef, useEffect} from "react";
+import {useEffect, useRef, useState} from "react";
 import "../styles/home.css";
 import theme from "../styles/theme";
+import ChatBot from "./ChatBot";
+import ResumeAnalysis from "./ResumeAnalysis";
 
 /* ── Static data ── */
 const CHECKS = [
@@ -12,11 +14,10 @@ const CHECKS = [
     {label: "Format & Brevity", pct: 71, status: "good"},
 ];
 
-/* Maps status string → actual color from theme */
 const STATUS_COLOR = {
-    great: theme.strengthGreat,   // #34d399
-    good: theme.strengthGood,    // #facc15
-    warn: theme.strengthFair,    // #fb923c
+    great: theme.strengthGreat,  // #34d399
+    good: theme.strengthGood,   // #facc15
+    warn: theme.strengthFair,   // #fb923c
     bad: theme.strengthWeak,    // #f87171
 };
 
@@ -42,10 +43,7 @@ function ScoreRing({score = 92, size = 80}) {
             justifyContent: "center"
         }}>
             <svg width={size} height={size} style={{transform: "rotate(-90deg)", position: "absolute"}}>
-                <circle
-                    cx={size / 2} cy={size / 2} r={r}
-                    fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="8"
-                />
+                <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="8"/>
                 <circle
                     cx={size / 2} cy={size / 2} r={r}
                     fill="none" stroke={color} strokeWidth="8"
@@ -53,17 +51,19 @@ function ScoreRing({score = 92, size = 80}) {
                     strokeLinecap="round"
                     style={{
                         filter: `drop-shadow(0 0 6px ${color})`,
-                        transition: "stroke-dasharray 1.2s cubic-bezier(.4,0,.2,1)",
+                        transition: "stroke-dasharray 1.2s cubic-bezier(.4,0,.2,1)"
                     }}
                 />
             </svg>
             <div style={{textAlign: "center", zIndex: 1}}>
-                <div style={{fontSize: 20, fontWeight: 800, color, fontFamily: theme.fontMain, lineHeight: 1}}>
-                    {score}
-                </div>
-                <div style={{fontSize: 10, color: theme.textMuted, fontFamily: theme.fontMain, marginTop: 2}}>
-                    /100
-                </div>
+                <div style={{
+                    fontSize: 20,
+                    fontWeight: 800,
+                    color,
+                    fontFamily: theme.fontMain,
+                    lineHeight: 1
+                }}>{score}</div>
+                <div style={{fontSize: 10, color: theme.textMuted, fontFamily: theme.fontMain, marginTop: 2}}>/100</div>
             </div>
         </div>
     );
@@ -83,18 +83,12 @@ function MockPreview() {
                     <div className="home-preview-badge">ATS READY</div>
                 </div>
             </div>
-
             <div className="home-preview-checks">
                 {CHECKS.map(c => (
                     <div key={c.label} className="home-check-row">
                         <div className="home-check-top">
                             <span className="home-check-label">{c.label}</span>
-                            <span
-                                className="home-check-pct"
-                                style={{color: STATUS_COLOR[c.status]}}
-                            >
-                                {c.pct}%
-                            </span>
+                            <span className="home-check-pct" style={{color: STATUS_COLOR[c.status]}}>{c.pct}%</span>
                         </div>
                         <div className="home-check-bar-bg">
                             <div
@@ -102,7 +96,7 @@ function MockPreview() {
                                 style={{
                                     width: `${c.pct}%`,
                                     background: STATUS_COLOR[c.status],
-                                    boxShadow: `0 0 6px ${STATUS_COLOR[c.status]}88`,
+                                    boxShadow: `0 0 6px ${STATUS_COLOR[c.status]}88`
                                 }}
                             />
                         </div>
@@ -113,12 +107,47 @@ function MockPreview() {
     );
 }
 
+/* ── Chat FAB button ── */
+function ChatFAB({open, onClick, hasUnread}) {
+    return (
+        <button
+            onClick={onClick}
+            style={{
+                position: "fixed", bottom: 28, right: 28, zIndex: 998,
+                width: 56, height: 56, borderRadius: "50%",
+                background: open ? "rgba(108,99,255,0.9)" : "#6c63ff",
+                border: "none", cursor: "pointer",
+                display: "flex", alignItems: "center", justifyContent: "center",
+                boxShadow: "0 8px 32px rgba(108,99,255,0.45)",
+                transition: "all 0.3s cubic-bezier(0.4,0,0.2,1)",
+                transform: open ? "rotate(45deg) scale(1.05)" : "rotate(0deg) scale(1)",
+                fontSize: 22,
+            }}
+            title={open ? "Close chat" : "Ask resume assistant"}
+        >
+            {open ? "×" : "💬"}
+            {hasUnread && !open && (
+                <div style={{
+                    position: "absolute", top: 4, right: 4,
+                    width: 12, height: 12, borderRadius: "50%",
+                    background: "#f87171", border: "2px solid #0d0f14",
+                    animation: "fabPulse 1.5s infinite",
+                }}/>
+            )}
+        </button>
+    );
+}
+
 /* ── Main Home Component ── */
 export default function Home({loggedIn, onUploadClick}) {
     const [dragging, setDragging] = useState(false);
     const [fileName, setFileName] = useState("");
+    const [fileObj, setFileObj] = useState(null);
     const [fileErr, setFileErr] = useState("");
     const [mounted, setMounted] = useState(false);
+    const [chatOpen, setChatOpen] = useState(false);
+    const [chatUnread, setChatUnread] = useState(true);
+    const [analyzing, setAnalyzing] = useState(false);
     const fileRef = useRef();
 
     useEffect(() => {
@@ -134,7 +163,7 @@ export default function Home({loggedIn, onUploadClick}) {
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         ];
         if (!allowed.includes(file.type)) {
-            setFileErr("Only PDF or DOCX files allowed.");
+            setFileErr("Only PDF files allowed.");
             return;
         }
         if (file.size > 2 * 1024 * 1024) {
@@ -143,6 +172,7 @@ export default function Home({loggedIn, onUploadClick}) {
         }
         setFileErr("");
         setFileName(file.name);
+        setFileObj(file);
     };
 
     const onDrop = (e) => {
@@ -159,8 +189,41 @@ export default function Home({loggedIn, onUploadClick}) {
         fileRef.current.click();
     };
 
+    /* Start analysis → switch to ResumeAnalysis view */
+    const handleAnalyze = () => {
+        if (!fileObj) {
+            fileRef.current?.click();
+            return;
+        }
+        setAnalyzing(true);
+    };
+
+    /* Chat open */
+    const toggleChat = () => {
+        setChatOpen(v => !v);
+        if (!chatOpen) setChatUnread(false);
+    };
+
+    /* ── If analyzing, render the full-page analysis view ── */
+    if (analyzing && fileObj) {
+        return (
+            <ResumeAnalysis
+                file={fileObj}
+                onBack={() => {
+                    setAnalyzing(false);
+                    setFileObj(null);
+                    setFileName("");
+                }}
+            />
+        );
+    }
+
     return (
         <div className="home-page">
+            <style>{`
+                @keyframes fabPulse { 0%,100%{transform:scale(1);opacity:1} 50%{transform:scale(1.3);opacity:.6} }
+                @keyframes chatBounce { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-4px)} }
+            `}</style>
 
             {/* ── NAV ── */}
             <nav className="home-nav">
@@ -187,7 +250,6 @@ export default function Home({loggedIn, onUploadClick}) {
                 <div className="home-hero-grid"/>
 
                 <div className="home-hero-inner">
-
                     {/* Left column */}
                     <div className={`home-hero-left ${mounted ? "mounted" : ""}`}>
 
@@ -252,9 +314,7 @@ export default function Home({loggedIn, onUploadClick}) {
                                 <>
                                     <div className="home-dropzone-icon">☁️</div>
                                     <div className="home-dropzone-title">
-                                        {loggedIn
-                                            ? "Drop your resume here or choose a file"
-                                            : "Sign in to upload your resume"}
+                                        {loggedIn ? "Drop your resume here or choose a file" : "Sign in to upload your resume"}
                                     </div>
                                     <div className="home-dropzone-sub">PDF & DOCX only · Max 2MB</div>
                                 </>
@@ -263,7 +323,11 @@ export default function Home({loggedIn, onUploadClick}) {
 
                         {fileErr && <div className="home-file-error">⚠ {fileErr}</div>}
 
-                        <button className="home-upload-btn" onClick={handleUploadClick}>
+                        {/* Main CTA button — if file ready, triggers analysis */}
+                        <button
+                            className="home-upload-btn"
+                            onClick={fileName ? handleAnalyze : handleUploadClick}
+                        >
                             {loggedIn
                                 ? (fileName ? "🚀 Analyze My Resume" : "📂 Choose Resume File")
                                 : "🔒 Sign In to Upload Your Resume"}
@@ -387,9 +451,7 @@ export default function Home({loggedIn, onUploadClick}) {
                     <button className="home-cta-btn" onClick={handleUploadClick}>
                         {loggedIn ? "Upload Resume Now →" : "Get Started Free →"}
                     </button>
-                    {!loggedIn && (
-                        <p className="home-cta-note">Free forever · No credit card required</p>
-                    )}
+                    {!loggedIn && <p className="home-cta-note">Free forever · No credit card required</p>}
                 </div>
             </section>
 
@@ -407,6 +469,9 @@ export default function Home({loggedIn, onUploadClick}) {
                 </div>
             </footer>
 
+            {/* ── FLOATING CHATBOT ── */}
+            <ChatFAB open={chatOpen} onClick={toggleChat} hasUnread={chatUnread}/>
+            <ChatBot isOpen={chatOpen} onClose={() => setChatOpen(false)}/>
         </div>
     );
 }
